@@ -13,7 +13,31 @@ mcp = FastMCP("Twiggy Genie")
 
 
 async def api_request(method: str, path: str, **kwargs):
-    """Send a request to the Twiggy Genie commerce API."""
+    """Send an authenticated request to the Twiggy Genie API."""
+
+    headers = dict(kwargs.pop("headers", {}) or {})
+
+    access_token = os.getenv("TWIGGY_ACCESS_TOKEN")
+
+    # Cart and order operations require authentication.
+    requires_auth = (
+        path == "/api/cart"
+        or path.startswith("/api/cart/")
+        or path.startswith("/api/orders")
+        or path.startswith("/api/restaurants")
+    )
+
+    if requires_auth and not access_token:
+        raise RuntimeError(
+            "Authentication required. Configure TWIGGY_ACCESS_TOKEN."
+        )
+
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
+
+    if headers:
+        kwargs["headers"] = headers
+
     async with httpx.AsyncClient(timeout=30.0) as client:
         response = await client.request(
             method,
@@ -24,18 +48,18 @@ async def api_request(method: str, path: str, **kwargs):
         response.raise_for_status()
         return response.json()
 
-
-
-
 @mcp.tool()
 async def search_restaurants(
     city: str = "",
     cuisine: str = "",
     veg_only: bool = False,
     exclusive_veg: bool = False,
-    nonveg_available: bool = False
+    nonveg_available: bool = False,
+    max_price: int = 0,
+    min_rating: float = 0,
+    max_delivery_eta: int = 0
 ) -> dict:
-    """Search restaurants with dietary filters."""
+    """Search restaurants using cuisine, dietary, price, rating and delivery ETA filters."""
 
     params = {}
 
@@ -54,12 +78,20 @@ async def search_restaurants(
     if nonveg_available:
         params["nonveg_available"] = "true"
 
+    if max_price > 0:
+        params["max_price"] = max_price
+
+    if min_rating > 0:
+        params["min_rating"] = min_rating
+
+    if max_delivery_eta > 0:
+        params["max_delivery_eta"] = max_delivery_eta
+
     return await api_request(
         "GET",
         "/api/restaurants",
         params=params
     )
-
 
 @mcp.tool()
 async def get_menu(
@@ -119,43 +151,36 @@ async def view_cart() -> dict:
 
 
 @mcp.tool()
-async def preview_order(
-    customer_name: str,
-    delivery_address: str,
-    city: str
-) -> dict:
-    """Preview the order before placing it."""
+async def preview_order() -> dict:
+    """Preview the authenticated customer's current cart."""
+
     return await api_request(
         "POST",
         "/api/orders/preview",
-        json={
-            "customer_name": customer_name,
-            "delivery_address": delivery_address,
-            "city": city
-        }
+        json={}
     )
-
 
 @mcp.tool()
 async def place_order(
-    customer_name: str,
-    delivery_address: str,
-    city: str,
-    confirmed: bool = False
+    confirmation_id: str,
+    additional_confirmation: bool = False
 ) -> dict:
-    """Place an order after explicit customer confirmation."""
+    """
+    Place an order using a valid checkout preview confirmation ID.
+    Additional approval is required for orders above ₹2,000.
+    """
+
+    if not confirmation_id.strip():
+        raise ValueError("A valid confirmation ID is required.")
 
     return await api_request(
         "POST",
         "/api/orders",
         json={
-            "customer_name": customer_name,
-            "delivery_address": delivery_address,
-            "city": city,
-            "confirmed": confirmed
+            "confirmation_id": confirmation_id,
+            "additional_confirmation": additional_confirmation
         }
     )
-
 @mcp.tool()
 async def track_order(order_id: str) -> dict:
     """Get the current status of an order."""

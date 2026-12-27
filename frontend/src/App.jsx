@@ -5,6 +5,7 @@ import {
   Search, Bell, ShoppingBag, MapPin, Plus, Minus, Trash2,
   Sparkles, Send, ArrowRight, Clock, Star, X, Leaf
 } from "lucide-react";
+import Auth from "./Auth";
 import "./App.css";
 
 const API = "http://127.0.0.1:8000";
@@ -37,9 +38,36 @@ function App() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [orderPreview, setOrderPreview] = useState(null);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [authToken, setAuthToken] = useState(
+    () => localStorage.getItem("twiggy_token")
+  );
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const handleLogin = (data) => {
+    localStorage.setItem("twiggy_token", data.access_token);
+    setAuthToken(data.access_token);
+    setCurrentUser(data.user);
+  };
 
+  const handleLogout = () => {
+    localStorage.removeItem("twiggy_token");
+
+    setAuthToken(null);
+    setCurrentUser(null);
+
+    setCart([]);
+    setOrders([]);
+    setOrderPreview(null);
+    setConfirmedOrder(null);
+
+    setActivePage("Overview");
+  };
+  const authHeaders = (extraHeaders = {}) => ({
+    ...extraHeaders,
+    Authorization: `Bearer ${authToken}`
+  });
   const [customerName, setCustomerName] = useState("Test Customer");
-  const [deliveryAddress, setDeliveryAddress] = useState("Pune, Maharashtra");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryCity, setDeliveryCity] = useState("Pune");
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState("");
@@ -51,16 +79,58 @@ function App() {
   ]);
 
   useEffect(() => {
-    loadDashboard();
-    loadCart();
-  }, []);
+    async function verifySession() {
+      if (!authToken) {
+        setAuthLoading(false);
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API}/api/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${authToken}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error("Session expired");
+        }
+
+        const user = await response.json();
+
+        setCurrentUser(user);
+        setCustomerName(user.customer_name);
+        setDeliveryAddress(user.delivery_address || "");
+        setDeliveryCity(user.city || "");
+
+        await Promise.all([
+          loadDashboard(),
+          loadCart()
+        ]);
+
+      } catch (error) {
+        localStorage.removeItem("twiggy_token");
+        setAuthToken(null);
+        setCurrentUser(null);
+      } finally {
+        setAuthLoading(false);
+      }
+    }
+
+    verifySession();
+  }, [authToken]);
 
   async function loadDashboard() {
     setLoading(true);
     setError("");
 
     try {
-      const response = await fetch(`${API}/api/restaurants?city=Pune`);
+      const response = await fetch(
+  `${API}/api/restaurants?city=Pune`,
+  {
+    headers: authHeaders()
+  }
+);
 
       if (!response.ok) {
         throw new Error("Could not load restaurants.");
@@ -73,7 +143,10 @@ function App() {
       const menuResults = await Promise.all(
         (data.restaurants || []).slice(0, 8).map(async (restaurant) => {
           const menuResponse = await fetch(
-            `${API}/api/restaurants/${restaurant.id}/menu`
+            `${API}/api/restaurants/${restaurant.id}/menu`,
+            {
+              headers: authHeaders()
+            }
           );
 
           if (!menuResponse.ok) return [];
@@ -101,9 +174,16 @@ function App() {
 
   async function loadCart() {
     try {
-      const response = await fetch(`${API}/api/cart`);
+      const response = await fetch(`${API}/api/cart`, {
+        headers: authHeaders()
+      });
 
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (response.status === 401) {
+          handleLogout();
+        }
+        return;
+      }
 
       const data = await response.json();
       setCart(data.items || []);
@@ -116,7 +196,9 @@ function App() {
     try {
       const response = await fetch(`${API}/api/cart/items`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({
+          "Content-Type": "application/json"
+        }),
         body: JSON.stringify({
           dish_id: dish.id,
           quantity: 1
@@ -145,9 +227,9 @@ function App() {
     try {
       const response = await fetch(`${API}/api/orders/preview`, {
         method: "POST",
-        headers: {
+        headers: authHeaders({
           "Content-Type": "application/json"
-        },
+        }),
         body: JSON.stringify({
           customer_name: customerName,
           delivery_address: deliveryAddress,
@@ -161,6 +243,12 @@ function App() {
         throw new Error(data.detail || "Unable to preview order.");
       }
 
+      if (!data.confirmation_id) {
+        throw new Error(
+          "Checkout preview did not return a confirmation ID. Please try again."
+        );
+      }
+
       setOrderPreview(data);
     } catch (error) {
       alert(error.message);
@@ -170,56 +258,57 @@ function App() {
   }
 
 
-async function confirmCheckout() {
-  if (!orderPreview) return;
 
-  const requiresAdditionalConfirmation =
-    Number(orderPreview.total) > 2000;
-
-  // Ask for additional confirmation on large orders
-  if (requiresAdditionalConfirmation) {
-    const approved = window.confirm(
-      `Your order total is ₹${orderPreview.total}, which exceeds ₹2,000.\n\nDo you explicitly approve placing this order?`
-    );
-
-    if (!approved) return;
-  }
-
-  setCheckoutLoading(true);
-
-  try {
-    const response = await fetch(`${API}/api/orders`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        customer_name: customerName,
-        delivery_address: deliveryAddress,
-        city: deliveryCity,
-        confirmed: requiresAdditionalConfirmation
-      })
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        data.detail || "Unable to place order."
-      );
+  async function confirmCheckout() {
+    if (!orderPreview?.confirmation_id) {
+      alert("Please preview your order again.");
+      return;
     }
 
-    setConfirmedOrder(data);
-    setOrderPreview(null);
+    const requiresAdditionalConfirmation =
+      Number(orderPreview.total) > 2000;
 
-    await loadCart();
+    if (requiresAdditionalConfirmation) {
+      const approved = window.confirm(
+        `Your order total is ₹${orderPreview.total}, which exceeds ₹2,000.\n\nDo you explicitly approve placing this order?`
+      );
 
-  } catch (error) {
-    alert(error.message);
-  } finally {
-    setCheckoutLoading(false);
+      if (!approved) return;
+    }
+
+    setCheckoutLoading(true);
+
+    try {
+      const response = await fetch(`${API}/api/orders`, {
+        method: "POST",
+        headers: authHeaders({
+          "Content-Type": "application/json"
+        }),
+        body: JSON.stringify({
+          confirmation_id: orderPreview.confirmation_id,
+          additional_confirmation: requiresAdditionalConfirmation
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || "Unable to place order."
+        );
+      }
+
+      setConfirmedOrder(data);
+      setOrderPreview(null);
+
+      await loadCart();
+
+    } catch (error) {
+      alert(error.message);
+    } finally {
+      setCheckoutLoading(false);
+    }
   }
-}
 
 
   async function loadOrders() {
@@ -227,7 +316,9 @@ async function confirmCheckout() {
     setOrdersError("");
 
     try {
-      const response = await fetch(`${API}/api/orders`);
+      const response = await fetch(`${API}/api/orders`, {
+        headers: authHeaders()
+      });
       const data = await response.json();
 
       if (!response.ok) {
@@ -250,7 +341,10 @@ async function confirmCheckout() {
 
     try {
       const response = await fetch(
-        `${API}/api/orders/${orderId}`
+        `${API}/api/orders/${orderId}`,
+        {
+          headers: authHeaders()
+        }
       );
 
       const data = await response.json();
@@ -279,9 +373,9 @@ async function confirmCheckout() {
         `${API}/api/orders/${orderId}/cancel`,
         {
           method: "POST",
-          headers: {
+          headers: authHeaders({
             "Content-Type": "application/json"
-          },
+          }),
           body: JSON.stringify({
             reason: "Customer requested cancellation"
           })
@@ -322,10 +416,17 @@ async function confirmCheckout() {
     try {
       const response = await fetch(`${API}/api/chat`, {
         method: "POST",
-        headers: {
+        headers: authHeaders({
           "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ message: question })
+        }),
+        body: JSON.stringify({
+          message: question,
+          profile: {
+            customer_name: customerName,
+            city: deliveryCity,
+            delivery_address: deliveryAddress.trim() || null
+          }
+        })
       });
 
       const data = await response.json();
@@ -374,7 +475,17 @@ async function confirmCheckout() {
     (sum, item) => sum + item.total_price,
     0
   );
+  if (authLoading) {
+    return (
+      <div className="auth-loading">
+        <p>Preparing your Twiggy Genie experience...</p>
+      </div>
+    );
+  }
 
+  if (!currentUser) {
+    return <Auth onLogin={handleLogin} />;
+  }
   return (
     <div className="dashboard">
 
@@ -434,12 +545,23 @@ async function confirmCheckout() {
           <div className="topbar-actions">
             <div className="location-pill">
               <MapPin size={17} />
-              Pune, India
+              {currentUser?.city || "India"}
             </div>
+
             <button className="icon-button" aria-label="Notifications">
               <Bell size={20} />
             </button>
-            <div className="profile-avatar">TG</div>
+
+            <div className="profile-avatar">
+              {currentUser?.customer_name?.charAt(0).toUpperCase() || "U"}
+            </div>
+
+            <button
+              className="logout-button"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
           </div>
         </header>
         {activePage !== "Order History" && (
@@ -536,7 +658,12 @@ async function confirmCheckout() {
                         <h3>{dish.name}</h3>
                         <div className="dish-meta">
                           <span><Star size={14} fill="currentColor" /> {dish.rating}</span>
-                          <span><Clock size={14} /> {dish.prep_minutes} min</span>
+                          <span>
+  <Clock size={14} />
+  {dish.delivery_eta_minutes != null
+    ? `${dish.delivery_eta_minutes} min delivery`
+    : "ETA unavailable"}
+</span>
                         </div>
                         <div className="dish-footer">
                           <strong>₹{dish.price}</strong>
@@ -627,7 +754,7 @@ async function confirmCheckout() {
                         </p>
                       </div>
 
-                      <span className={`order-status ${order.status}`}>
+                      <span className={`order-status ${order.status.toLowerCase()}`}>
                         {order.status}
                       </span>
                     </div>
@@ -663,7 +790,7 @@ async function confirmCheckout() {
                           <p className="tracking-error">{trackingError}</p>
                         )}
 
-                        {trackingOrder.status === "cancelled" ? (
+                        {trackingOrder.status === "CANCELLED" ? (
                           <div className="tracking-cancelled">
                             <X size={20} />
                             <strong>This order has been cancelled.</strong>
@@ -675,22 +802,27 @@ async function confirmCheckout() {
 
                               const stages = [
                                 {
-                                  key: "confirmed",
-                                  label: "Order Confirmed",
+                                  key: "PLACED",
+                                  label: "Order Placed",
                                   detail: "Your order has been received."
                                 },
                                 {
-                                  key: "preparing",
+                                  key: "ACCEPTED",
+                                  label: "Order Accepted",
+                                  detail: "The restaurant has accepted your order."
+                                },
+                                {
+                                  key: "PREPARING",
                                   label: "Restaurant Preparing",
                                   detail: "Your food is being prepared."
                                 },
                                 {
-                                  key: "out_for_delivery",
+                                  key: "OUT_FOR_DELIVERY",
                                   label: "Out for Delivery",
                                   detail: "Your order is on its way."
                                 },
                                 {
-                                  key: "delivered",
+                                  key: "DELIVERED",
                                   label: "Delivered",
                                   detail: "Your order has arrived."
                                 }
@@ -702,7 +834,6 @@ async function confirmCheckout() {
                               const currentIndex = stages.findIndex(
                                 (stage) => stage.key === trackingOrder.status
                               );
-
                               return (
                                 <div className="tracking-timeline">
                                   {stages.map((stage, index) => {
@@ -816,13 +947,13 @@ async function confirmCheckout() {
                       </div>
                     )}
 
-                    {order.status === "cancelled" && (
+                    {order.status === "CANCELLED" && (
                       <p className="cancellation-info">
                         Cancellation reason: {order.cancellation_reason}
                       </p>
                     )}
 
-                    {order.status === "confirmed" && (
+                    {order.status === "CONFIRMED" && (
                       <button
                         className="cancel-order-button"
                         onClick={() => cancelOrder(order.order_id)}

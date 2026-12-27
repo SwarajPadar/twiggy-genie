@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from app.routers.commerce import router as commerce_router
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers.chat import router as chat_router
+from app.routers.auth import router as auth_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -14,7 +15,7 @@ app = FastAPI(
 )
 
 app.include_router(chat_router)
-
+app.include_router(auth_router)
 
 app.add_middleware(
     CORSMiddleware,

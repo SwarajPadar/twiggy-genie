@@ -16,11 +16,29 @@ class CartItemResponse(BaseModel):
     total_price: int
 
 
+class PreviewOrderRequest(BaseModel):
+    customer_name: Optional[str] = Field(
+        default=None,
+        min_length=2,
+        max_length=100
+    )
+
+    delivery_address: Optional[str] = Field(
+        default=None,
+        min_length=5,
+        max_length=500
+    )
+
+    city: Optional[str] = Field(
+        default=None,
+        min_length=2,
+        max_length=100
+    )
+
+
 class OrderRequest(BaseModel):
-    customer_name: str
-    delivery_address: str
-    city: str
-    confirmed: bool = False
+    confirmation_id: str = Field(min_length=1)
+    additional_confirmation: bool = False
 
 
 class CancelOrderRequest(BaseModel):
