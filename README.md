@@ -89,23 +89,16 @@ The local restaurant and dish catalogue is used as supplied by the competition p
 twiggy-genie/
 ├── backend/
 │   ├── app/
-│   │   ├── agent/
-│   │   ├── mcp/
-│   │   ├── routers/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── main.py
-│   │   ├── models.py
-│   │   └── database.py
-│   ├── data/
-│   │   └── raw/
 │   ├── scripts/
-│   │   └── evaluate.py
 │   ├── .env.example
 │   └── requirements.txt
+├── data/
+│   └── raw/
 ├── frontend/
 │   ├── src/
 │   └── package.json
+├── .gitignore
+├── ARCHITECTURE.md
 └── README.md
 ```
 
