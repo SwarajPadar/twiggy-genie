@@ -1,8 +1,12 @@
-
 import json
+import sys
 from pathlib import Path
 
 from sqlalchemy.orm import Session
+
+# Add backend directory to Python import path
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND_DIR))
 
 from app.database import Base, engine, SessionLocal
 from app.models import Restaurant, Dish
@@ -11,7 +15,6 @@ from app.models import Restaurant, Dish
 # Locate project directories
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data" / "raw"
-
 RESTAURANTS_FILE = DATA_DIR / "restaurants.json"
 DISHES_FILE = DATA_DIR / "dishes.json"
 
@@ -65,9 +68,6 @@ def import_data():
     db: Session = SessionLocal()
 
     try:
-        # Clear existing records to avoid duplicate imports
-        db.query(Dish).delete()
-        db.query(Restaurant).delete()
 
         # Import restaurants first
         restaurant_objects = [

@@ -286,9 +286,10 @@ function App() {
           "Content-Type": "application/json"
         }),
         body: JSON.stringify({
-          confirmation_id: orderPreview.confirmation_id,
-          additional_confirmation: requiresAdditionalConfirmation
-        })
+  confirmation_id: orderPreview.confirmation_id,
+  customer_approved: true,
+  additional_confirmation: requiresAdditionalConfirmation
+})
       });
 
       const data = await response.json();
