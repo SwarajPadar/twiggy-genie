@@ -216,8 +216,11 @@ ORDERING:
 - Never invent, reuse or modify a confirmation_id.
 - Pass that exact confirmation_id to place_order.
 - If the cart changes, generate a fresh order preview.
-- The place_order tool accepts confirmation_id and
-  additional_confirmation only.
+- The place_order tool accepts confirmation_id,
+  customer_approved and additional_confirmation only.
+- customer_approved must be set by the application only
+  after its explicit customer-approval check passes.
+- Never invent or bypass customer approval.
 - For orders above ₹2,000, show the total and obtain
   separate, explicit customer approval before calling
   place_order with additional_confirmation=True.
@@ -481,6 +484,62 @@ async def run_agent(
                                 raise ValueError(
                                     "Unknown MCP tool requested."
                                 )
+                            # Require explicit approval before placing an order.
+                            if tool_name == "place_order":
+                                normalized_message = " ".join(
+                                    user_message.strip().lower().split()
+                                )
+
+                                approval_phrases = {
+                                    "yes",
+                                    "yes please",
+                                    "confirm",
+                                    "confirm order",
+                                    "yes confirm",
+                                    "yes, confirm",
+                                    "i confirm",
+                                    "i approve",
+                                    "approved",
+                                    "go ahead",
+                                    "proceed",
+                                    "proceed with order",
+                                    "place the order",
+                                    "yes place the order",
+                                    "yes, place the order",
+                                    "yes please place the order",
+                                    "confirm and place the order"
+                                }
+
+                                last_assistant_message = ""
+
+                                for item in reversed(history or []):
+                                    if isinstance(item, dict):
+                                        role = item.get("role")
+                                        text = item.get("text", "")
+                                    else:
+                                        role = getattr(item, "role", None)
+                                        text = getattr(item, "text", "")
+
+                                    if role == "assistant":
+                                        last_assistant_message = str(text)
+                                        break
+
+                                preview_was_shown = (
+                                    "preview" in last_assistant_message.lower()
+                                )
+
+                                if not preview_was_shown:
+                                    raise ValueError(
+                                        "Show the customer the current order "
+                                        "preview and obtain confirmation first."
+                                    )
+
+                                if normalized_message not in approval_phrases:
+                                    raise ValueError(
+                                        "Explicit customer confirmation is required."
+                                    )
+
+                                arguments["customer_approved"] = True
                             # Validate checkout details before previewing.
                             if tool_name == "preview_order":
                                 profile_defaults = {

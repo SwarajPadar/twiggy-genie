@@ -38,6 +38,7 @@ class PreviewOrderRequest(BaseModel):
 
 class OrderRequest(BaseModel):
     confirmation_id: str = Field(min_length=1)
+    customer_approved: bool = False
     additional_confirmation: bool = False
 
 

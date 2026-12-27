@@ -163,12 +163,17 @@ async def preview_order() -> dict:
 @mcp.tool()
 async def place_order(
     confirmation_id: str,
+    customer_approved: bool = False,
     additional_confirmation: bool = False
 ) -> dict:
     """
     Place an order using a valid checkout preview confirmation ID.
     Additional approval is required for orders above ₹2,000.
     """
+    if not customer_approved:
+        raise ValueError(
+            "Explicit customer approval is required before placing an order."
+        )
 
     if not confirmation_id.strip():
         raise ValueError("A valid confirmation ID is required.")
@@ -178,7 +183,8 @@ async def place_order(
         "/api/orders",
         json={
             "confirmation_id": confirmation_id,
-            "additional_confirmation": additional_confirmation
+            "additional_confirmation": additional_confirmation,
+            "customer_approved": customer_approved
         }
     )
 @mcp.tool()
