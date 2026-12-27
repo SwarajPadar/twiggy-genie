@@ -44,25 +44,49 @@ function App() {
   );
   const [currentUser, setCurrentUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+
   const handleLogin = (data) => {
-    localStorage.setItem("twiggy_token", data.access_token);
-    setAuthToken(data.access_token);
-    setCurrentUser(data.user);
-  };
+  // Start a fresh chat for every login.
+  setChatMessages([
+    {
+      role: "assistant",
+      text: "Hi! I'm your Twiggy Genie. What delicious food are you craving today?"
+    }
+  ]);
+
+  setChatInput("");
+  setChatOpen(false);
+
+  localStorage.setItem("twiggy_token", data.access_token);
+  setAuthToken(data.access_token);
+  setCurrentUser(data.user);
+};
 
   const handleLogout = () => {
-    localStorage.removeItem("twiggy_token");
+  localStorage.removeItem("twiggy_token");
 
-    setAuthToken(null);
-    setCurrentUser(null);
+  setAuthToken(null);
+  setCurrentUser(null);
 
-    setCart([]);
-    setOrders([]);
-    setOrderPreview(null);
-    setConfirmedOrder(null);
+  // Clear account-specific and temporary data.
+  setCart([]);
+  setOrders([]);
+  setOrderPreview(null);
+  setConfirmedOrder(null);
 
-    setActivePage("Overview");
-  };
+  // Clear AI chat when logging out.
+  setChatMessages([
+    {
+      role: "assistant",
+      text: "Hi! I'm your Twiggy Genie. What delicious food are you craving today?"
+    }
+  ]);
+
+  setChatInput("");
+  setChatOpen(false);
+
+  setActivePage("Overview");
+};
   const authHeaders = (extraHeaders = {}) => ({
     ...extraHeaders,
     Authorization: `Bearer ${authToken}`
