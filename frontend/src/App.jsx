@@ -960,7 +960,7 @@ function App() {
                       </p>
                     )}
 
-                    {order.status === "CONFIRMED" && (
+                    {order.status === "PLACED" && (
                       <button
                         className="cancel-order-button"
                         onClick={() => cancelOrder(order.order_id)}
