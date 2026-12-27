@@ -66,7 +66,7 @@ Twiggy Genie helps customers discover restaurants, find dishes that match their 
 |---|---|
 | Frontend | React, Vite |
 | Backend | Python, FastAPI |
-| Database | SQLite, SQLAlchemy |
+| Database | PostgreSQL (Neon), SQLAlchemy |
 | AI model | Google Gemini |
 | Tool integration | Model Context Protocol (MCP) |
 | Authentication | Bearer-token authentication |
