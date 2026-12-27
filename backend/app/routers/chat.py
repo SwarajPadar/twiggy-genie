@@ -39,11 +39,14 @@ async def chat(
             "default_budget": current_user.default_budget
         }
 
+        history = [item.model_dump() for item in request.history]
+
         reply = await run_agent(
-            request.message,
-            profile,
-            access_token
-        )
+    request.message,
+    profile,
+    access_token,
+    history=history
+)
 
         return ChatResponse(reply=reply)
 
