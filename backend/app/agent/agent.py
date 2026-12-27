@@ -41,8 +41,13 @@ RESTAURANT SEARCH:
 - For restaurants offering non-vegetarian dishes, use
   nonveg_available=True.
 - Egg dishes are not vegetarian.
-- For Jain requests, check jain_friendly=True on the actual dishes.
-- Never assume that every vegetarian dish is Jain-friendly.
+- For Jain requests, use get_menu with jain_only=True and veg_type="veg".
+- Recommend only dishes returned by the Jain-only filter.
+- The jain_friendly field is a catalogue classification, not independent verification of ingredients or preparation.
+- Never claim that a dish's ingredients or preparation are verified as Jain-compliant unless the data explicitly supports that claim.
+- When ingredient or preparation details are unavailable, explain that the restaurant's Jain classification is recorded in the catalogue but should be confirmed directly with the restaurant.
+- Never infer Jain compliance from a dish name alone.
+- Do not alter, reinterpret, or fabricate catalogue classifications.
 - Use the customer's city when searching.
 - Only recommend restaurants that are open.
 - Use cuisine filters only when the customer requests a cuisine.
@@ -543,6 +548,43 @@ async def run_agent(
                                         "returned by search_restaurants, "
                                         "such as R070."
                                     )
+                                # Enforce Jain filtering from customer preference or conversation.
+                                user_turns = [
+                                     str(item.get("text", ""))
+                                     for item in (history or [])
+                                     if isinstance(item, dict) and item.get("role") == "user"
+                                     ]
+                                user_turns.append(user_message)
+                                negative_phrases = (
+                                    "not jain",
+                                    "non-jain",
+                                    "no jain",
+                                    "without jain",
+                                    "don't need jain",
+                                    "dont need jain",
+                                    "don't want jain",
+                                    "dont want jain",
+                                )
+
+                                jain_requested = False
+
+                                for text in user_turns:
+                                    normalized = text.lower()
+
+                                    if "jain" in normalized:
+                                        jain_requested = not any(
+                                            phrase in normalized
+                                            for phrase in negative_phrases
+                                        )
+
+                                profile_is_jain = (
+                                    str(profile.get("dietary_preference", "")).strip().lower()
+                                    == "jain"
+                                )
+
+                                if profile_is_jain or jain_requested:
+                                    arguments["jain_only"] = True
+                                    arguments["veg_type"] = "veg"
                             # Execute only tools discovered from MCP.
                             result = await session.call_tool(
                                 tool_name,

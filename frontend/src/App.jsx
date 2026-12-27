@@ -399,9 +399,11 @@ function App() {
   async function sendChat() {
     if (!chatInput.trim()) return;
 
+    const question = chatInput.trim();
+
     const history = chatMessages
-  .filter((item) => ["user", "assistant"].includes(item.role))
-  .slice(-12);
+    .filter((item) => ["user", "assistant"].includes(item.role))
+    .slice(-12);
 
     setChatMessages((prev) => [
       ...prev,
