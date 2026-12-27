@@ -1,3 +1,4 @@
+import os
 from app.database import Base, engine
 from app import models
 from fastapi import FastAPI
@@ -17,9 +18,14 @@ app = FastAPI(
 app.include_router(chat_router)
 app.include_router(auth_router)
 
+allowed_origins = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5173"
+).split(",")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[origin.strip() for origin in allowed_origins],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
